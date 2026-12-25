@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """Builds a Chinese-localised Immich geodata folder from the original GeoNames sources.
 
 Immich's reverse geocoding reads these files from /build/geodata (see server/src/repositories/
@@ -24,15 +25,18 @@ Files produced in the geodata folder:
   * admin2Codes.txt        admin2 names localised to Chinese where a GeoNames Chinese name exists
   * countryInfo.txt        Country column localised to Chinese for all countries (CN/HK/MO/TW = 中国)
   * ne_10m_admin_0_countries.geojson, geodata-date.txt, README.txt
-Also writes an optional i18n-iso-countries compatibility pack (for older Immich versions that read
-node-i18n-iso-countries langs/en.json) with Chinese country names.
+Also writes a Traditional Chinese (zh-Hant) copy of the whole geodata folder and i18n pack, built
+by converting the Simplified Chinese names with OpenCC s2t (same policy, mainland official names).
+Older Immich versions that read node-i18n-iso-countries langs/en.json get compatibility packs for
+both scripts.
 
 Data sources: GeoNames dumps (CC BY 4.0) and Natural Earth (public domain).
 Requires: numpy, shapely, opencc-python-reimplemented, pypinyin (same as build_geo_data.py).
 
 Usage:
   python3 scripts/build_immich_geodata.py --src .geodata-src --download
-  -> writes dist/geodata/ + dist/geodata.zip and dist/i18n-iso-countries/ + dist/i18n-iso-countries.zip
+  -> writes dist/geodata/ + dist/geodata.zip, dist/geodata-zh-Hant/ + dist/geodata-zh-Hant.zip,
+     dist/i18n-iso-countries/ + .zip and dist/i18n-iso-countries-zh-Hant/ + .zip
 """
 
 import argparse
@@ -79,7 +83,7 @@ def ensure_files(src, download):
         os.replace(tmp, path)
 
 
-def build_cities500(src, out_path, cn_admins):
+def build_cities500(src, out_path, cn_admins, hant_path=None):
     adm2, adm3, adm4 = cn_admins
     changed = 0
     total = 0
@@ -87,39 +91,52 @@ def build_cities500(src, out_path, cn_admins):
         with z.open("cities500.txt") as raw, \
                 io.TextIOWrapper(raw, encoding="utf-8") as fin, \
                 open(out_path, "w", encoding="utf-8", newline="") as fout:
-            for line in fin:
-                cols = line.rstrip("\n").split("\t")
-                if len(cols) >= 15 and cols[8] in CITY_ZH_COUNTRIES:
-                    total += 1
-                    iso = cols[8]
-                    ascii_name = cols[2].strip() or cols[1].strip()
-                    zh = None
-                    if iso == "CN":
-                        feature = cols[7].strip()
-                        short_zh = bg.choose_chinese_name(cols[3], ascii_name, prefer_full=False)
-                        full_zh = bg.choose_chinese_name(cols[3], ascii_name, prefer_full=True)
-                        admin1 = cols[10].strip()
-                        admin2 = cols[11].strip()
-                        official = None
-                        if feature in ("PPLC", "PPLA", "PPLA2"):
-                            official = adm2.get((admin1, admin2))
-                        elif feature == "PPLA3":
-                            for key_name in (short_zh, full_zh):
-                                official = official or adm3.get((admin1, admin2, key_name))
-                                official = official or adm4.get((admin1, admin2, key_name))
+            fout_hant = (open(hant_path, "w", encoding="utf-8", newline="")
+                         if hant_path else None)
+            try:
+                for line in fin:
+                    cols = line.rstrip("\n").split("\t")
+                    hant_line = line
+                    if len(cols) >= 15 and cols[8] in CITY_ZH_COUNTRIES:
+                        total += 1
+                        iso = cols[8]
+                        ascii_name = cols[2].strip() or cols[1].strip()
+                        zh = None
+                        if iso == "CN":
+                            feature = cols[7].strip()
+                            short_zh = bg.choose_chinese_name(cols[3], ascii_name, prefer_full=False)
+                            full_zh = bg.choose_chinese_name(cols[3], ascii_name, prefer_full=True)
+                            admin1 = cols[10].strip()
+                            admin2 = cols[11].strip()
+                            official = None
+                            if feature in ("PPLC", "PPLA", "PPLA2"):
+                                official = adm2.get((admin1, admin2))
+                            elif feature == "PPLA3":
+                                for key_name in (short_zh, full_zh):
+                                    official = official or adm3.get((admin1, admin2, key_name))
+                                    official = official or adm4.get((admin1, admin2, key_name))
+                            else:
+                                for key_name in (short_zh, full_zh):
+                                    official = official or adm4.get((admin1, admin2, key_name))
+                                    official = official or adm3.get((admin1, admin2, key_name))
+                            zh = official or full_zh or short_zh
                         else:
-                            for key_name in (short_zh, full_zh):
-                                official = official or adm4.get((admin1, admin2, key_name))
-                                official = official or adm3.get((admin1, admin2, key_name))
-                        zh = official or full_zh or short_zh
-                    else:
-                        zh = bg.choose_chinese_name(cols[3], ascii_name)
-                    if zh:
-                        cols[1] = zh
-                        cols[2] = zh
-                        changed += 1
-                    line = "\t".join(cols) + "\n"
-                fout.write(line)
+                            zh = bg.choose_chinese_name(cols[3], ascii_name)
+                        if zh:
+                            cols[1] = zh
+                            cols[2] = zh
+                            changed += 1
+                            line = "\t".join(cols) + "\n"
+                            if fout_hant:
+                                hant_cols = list(cols)
+                                hant_cols[1] = hant_cols[2] = bg.to_traditional(zh)
+                                hant_line = "\t".join(hant_cols) + "\n"
+                    fout.write(line)
+                    if fout_hant:
+                        fout_hant.write(hant_line)
+            finally:
+                if fout_hant:
+                    fout_hant.close()
     print("cities500.txt: %d / %d China-region rows localised" % (changed, total))
 
 
@@ -145,80 +162,154 @@ def collect_wanted_ids(src):
     return ids
 
 
-def build_admin1(src, out_path, alt_zh):
+def build_admin1(src, out_path, alt_zh, hant_path=None):
     changed = 0
     with open(os.path.join(src, "admin1CodesASCII.txt"), encoding="utf-8") as fin, \
             open(out_path, "w", encoding="utf-8", newline="") as fout:
-        for line in fin:
-            cols = line.rstrip("\n").split("\t")
-            if len(cols) >= 2:
-                key = cols[0].strip()
-                iso = key.split(".", 1)[0]
-                zh = None
-                if iso == "CN":
-                    zh = bg.CN_ADMIN1_ZH.get(key)
-                elif iso in REGION_ZH:
-                    zh = REGION_ZH[iso]
-                elif len(cols) > 3:
-                    zh = alt_zh.get(cols[3].strip())
-                if zh:
-                    cols[1] = zh
-                    cols[2] = zh
-                    changed += 1
-                line = "\t".join(cols) + "\n"
-            fout.write(line)
+        fout_hant = open(hant_path, "w", encoding="utf-8", newline="") if hant_path else None
+        try:
+            for line in fin:
+                cols = line.rstrip("\n").split("\t")
+                hant_line = line
+                if len(cols) >= 2:
+                    key = cols[0].strip()
+                    iso = key.split(".", 1)[0]
+                    zh = None
+                    if iso == "CN":
+                        zh = bg.CN_ADMIN1_ZH.get(key)
+                    elif iso in REGION_ZH:
+                        zh = REGION_ZH[iso]
+                    elif len(cols) > 3:
+                        zh = alt_zh.get(cols[3].strip())
+                    if zh:
+                        cols[1] = zh
+                        cols[2] = zh
+                        changed += 1
+                        line = "\t".join(cols) + "\n"
+                        if fout_hant:
+                            hant_cols = list(cols)
+                            hant_cols[1] = hant_cols[2] = bg.to_traditional(zh)
+                            hant_line = "\t".join(hant_cols) + "\n"
+                fout.write(line)
+                if fout_hant:
+                    fout_hant.write(hant_line)
+        finally:
+            if fout_hant:
+                fout_hant.close()
     print("admin1CodesASCII.txt: %d rows localised" % changed)
 
 
-def build_admin2(src, out_path, alt_zh):
+def build_admin2(src, out_path, alt_zh, hant_path=None):
     changed = 0
     with open(os.path.join(src, "admin2Codes.txt"), encoding="utf-8") as fin, \
             open(out_path, "w", encoding="utf-8", newline="") as fout:
-        for line in fin:
-            cols = line.rstrip("\n").split("\t")
-            if len(cols) > 3:
-                zh = alt_zh.get(cols[3].strip())
-                if zh:
-                    cols[1] = zh
-                    cols[2] = zh
-                    changed += 1
-                    line = "\t".join(cols) + "\n"
-            fout.write(line)
+        fout_hant = open(hant_path, "w", encoding="utf-8", newline="") if hant_path else None
+        try:
+            for line in fin:
+                cols = line.rstrip("\n").split("\t")
+                hant_line = line
+                if len(cols) > 3:
+                    zh = alt_zh.get(cols[3].strip())
+                    if zh:
+                        cols[1] = zh
+                        cols[2] = zh
+                        changed += 1
+                        line = "\t".join(cols) + "\n"
+                        if fout_hant:
+                            hant_cols = list(cols)
+                            hant_cols[1] = hant_cols[2] = bg.to_traditional(zh)
+                            hant_line = "\t".join(hant_cols) + "\n"
+                fout.write(line)
+                if fout_hant:
+                    fout_hant.write(hant_line)
+        finally:
+            if fout_hant:
+                fout_hant.close()
     print("admin2Codes.txt: %d rows localised" % changed)
 
 
-def build_country_info(src, out_path, country_zh):
+def build_country_info(src, out_path, country_zh, hant_path=None):
     changed = 0
     with open(os.path.join(src, "countryInfo.txt"), encoding="utf-8") as fin, \
             open(out_path, "w", encoding="utf-8", newline="") as fout:
-        for line in fin:
-            if not line.startswith("#") and line.strip():
-                cols = line.rstrip("\n").split("\t")
-                if cols and cols[0] in country_zh:
-                    zh = country_zh[cols[0]]
-                    if zh:
-                        cols[4] = zh
-                        changed += 1
-                        line = "\t".join(cols) + "\n"
-            fout.write(line)
+        fout_hant = open(hant_path, "w", encoding="utf-8", newline="") if hant_path else None
+        try:
+            for line in fin:
+                hant_line = line
+                if not line.startswith("#") and line.strip():
+                    cols = line.rstrip("\n").split("\t")
+                    if cols and cols[0] in country_zh:
+                        zh = country_zh[cols[0]]
+                        if zh:
+                            cols[4] = zh
+                            changed += 1
+                            line = "\t".join(cols) + "\n"
+                            if fout_hant:
+                                hant_cols = list(cols)
+                                hant_cols[4] = bg.to_traditional(zh)
+                                hant_line = "\t".join(hant_cols) + "\n"
+                fout.write(line)
+                if fout_hant:
+                    fout_hant.write(hant_line)
+        finally:
+            if fout_hant:
+                fout_hant.close()
     print("countryInfo.txt: %d countries localised" % changed)
 
 
-def build_i18n_pack(out_dir, country_zh):
-    """Compatibility pack for older Immich versions reading i18n-iso-countries langs/en.json."""
-    langs_dir = os.path.join(out_dir, "i18n-iso-countries", "langs")
-    os.makedirs(langs_dir, exist_ok=True)
+def build_i18n_pack(out_dir, country_zh, hant_country_zh=None):
+    """Compatibility packs for older Immich versions reading i18n-iso-countries langs/en.json.
+
+    Writes the Simplified pack as i18n-iso-countries.zip and, when hant_country_zh is given, the
+    Traditional copy as i18n-iso-countries-zh-Hant.zip."""
     countries = {iso: name for iso, name in sorted(country_zh.items())
                  if name and iso not in ("AN", "CS")}
-    path = os.path.join(langs_dir, "en.json")
+    packs = [("i18n-iso-countries", "i18n-iso-countries.zip", countries)]
+    if hant_country_zh is not None:
+        countries_hant = {iso: bg.to_traditional(name) for iso, name in countries.items()}
+        packs.append(("i18n-iso-countries-zh-Hant", "i18n-iso-countries-zh-Hant.zip", countries_hant))
+    for folder, zip_name, names in packs:
+        langs_dir = os.path.join(out_dir, folder, "langs")
+        os.makedirs(langs_dir, exist_ok=True)
+        path = os.path.join(langs_dir, "en.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"locale": "en", "countries": names}, f, ensure_ascii=False, indent=2)
+        zip_path = os.path.join(out_dir, zip_name)
+        if os.path.exists(zip_path):
+            os.remove(zip_path)
+        with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
+            z.write(path, arcname=folder + "/langs/en.json")
+        print("wrote %s and %s (%d countries)" % (langs_dir, zip_path, len(names)))
+
+
+def write_geodata_readme(path, traditional=False):
+    lang = ("Traditional Chinese (zh-Hant) names, converted from the Simplified Chinese build "
+            "with OpenCC s2t" if traditional else "Simplified Chinese names")
+    text = (
+        "Immich geodata with Chinese names (%s).\n" % lang +
+        "Mainland China: official full administrative names (e.g. 洛阳市 / 洛龙区 / 瀍河回族区).\n"
+        "Hong Kong / Macao / Taiwan: under 中国 with the mainland official naming.\n"
+        "Other countries: only country and admin1 region names are Chinese; city and suburb names\n"
+        "stay English on purpose (literal translations often differ from how people actually call them).\n"
+        "Generated from original GeoNames dumps (CC BY 4.0) and Natural Earth (public domain).\n"
+        "Mount this folder at /build/geodata in the immich-server container, e.g.\n"
+        "  - ./geodata:/build/geodata\n"
+        "The original cities500 point set is unchanged; only names were localised.\n")
+    if traditional:
+        text = bg.to_traditional(text)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump({"locale": "en", "countries": countries}, f, ensure_ascii=False, indent=2)
-    zip_path = os.path.join(out_dir, "i18n-iso-countries.zip")
+        f.write(text)
+
+
+def zip_geodata(folder, zip_path, arc_root):
     if os.path.exists(zip_path):
         os.remove(zip_path)
     with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        z.write(path, arcname="i18n-iso-countries/langs/en.json")
-    print("wrote %s and %s (%d countries)" % (out_dir, zip_path, len(countries)))
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if os.path.isfile(path):
+                z.write(path, arcname=arc_root + "/" + name)
+    print("wrote %s and %s" % (folder, zip_path))
 
 
 def main():
@@ -233,11 +324,17 @@ def main():
                         help="download missing source files into --src")
     parser.add_argument("--i18n-out", default=os.path.join(repo_root, "dist"),
                         help="output parent folder for the optional i18n-iso-countries compatibility pack")
-    parser.add_argument("--skip-i18n", action="store_true", help="do not build the i18n-iso-countries pack")
+    parser.add_argument("--skip-i18n", action="store_true", help="do not build the i18n-iso-countries packs")
+    parser.add_argument("--hant-out", default=os.path.join(repo_root, "dist", "geodata-zh-Hant"),
+                        help="output geodata folder for the Traditional Chinese copy")
+    parser.add_argument("--skip-hant", action="store_true", help="do not build the Traditional Chinese copy")
     args = parser.parse_args()
 
     ensure_files(args.src, args.download)
     os.makedirs(args.out, exist_ok=True)
+    hant_out = None if args.skip_hant else args.hant_out
+    if hant_out:
+        os.makedirs(hant_out, exist_ok=True)
     alt_zh = bg.load_alternate_zh(args.src, collect_wanted_ids(args.src))
 
     # Country names: CN / HK / MO / TW -> 中国; all other countries from GeoNames alternate names.
@@ -255,40 +352,31 @@ def main():
                 country_zh[iso] = alt_zh.get(gid)
 
     cn_admins = bg.load_cn_admin_names(args.src)
-    build_cities500(args.src, os.path.join(args.out, "cities500.txt"), cn_admins)
-    build_admin1(args.src, os.path.join(args.out, "admin1CodesASCII.txt"), alt_zh)
-    build_admin2(args.src, os.path.join(args.out, "admin2Codes.txt"), alt_zh)
-    build_country_info(args.src, os.path.join(args.out, "countryInfo.txt"), country_zh)
-    shutil.copyfile(os.path.join(args.src, "ne_10m_admin_0_countries.geojson"),
-                    os.path.join(args.out, "ne_10m_admin_0_countries.geojson"))
-    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
-    with open(os.path.join(args.out, "geodata-date.txt"), "w", encoding="utf-8") as f:
-        f.write(now + "\n")
-    with open(os.path.join(args.out, "README.txt"), "w", encoding="utf-8") as f:
-        f.write(
-            "Immich geodata with Chinese names.\n"
-            "Mainland China: official full administrative names (e.g. \u6d1b\u9633\u5e02 / \u6d1b\u9f99\u533a / \u6f4d\u6cb3\u56de\u65cf\u533a).\n"
-            "Hong Kong / Macao / Taiwan: under \u4e2d\u56fd with the mainland official naming.\n"
-            "Other countries: only country and admin1 region names are Chinese; city and suburb names\n"
-            "stay English on purpose (literal translations often differ from how people actually call them).\n"
-            "Generated from original GeoNames dumps (CC BY 4.0) and Natural Earth (public domain).\n"
-            "Mount this folder at /build/geodata in the immich-server container, e.g.\n"
-            "  - ./geodata:/build/geodata\n"
-            "The original cities500 point set is unchanged; only names were localised.\n")
+    build_cities500(args.src, os.path.join(args.out, "cities500.txt"), cn_admins,
+                    os.path.join(hant_out, "cities500.txt") if hant_out else None)
+    build_admin1(args.src, os.path.join(args.out, "admin1CodesASCII.txt"), alt_zh,
+                 os.path.join(hant_out, "admin1CodesASCII.txt") if hant_out else None)
+    build_admin2(args.src, os.path.join(args.out, "admin2Codes.txt"), alt_zh,
+                 os.path.join(hant_out, "admin2Codes.txt") if hant_out else None)
+    build_country_info(args.src, os.path.join(args.out, "countryInfo.txt"), country_zh,
+                       os.path.join(hant_out, "countryInfo.txt") if hant_out else None)
+    for out_dir, traditional in ((args.out, False), (hant_out, True)):
+        if not out_dir:
+            continue
+        shutil.copyfile(os.path.join(args.src, "ne_10m_admin_0_countries.geojson"),
+                        os.path.join(out_dir, "ne_10m_admin_0_countries.geojson"))
+        now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S+00:00")
+        with open(os.path.join(out_dir, "geodata-date.txt"), "w", encoding="utf-8") as f:
+            f.write(now + "\n")
+        write_geodata_readme(os.path.join(out_dir, "README.txt"), traditional=traditional)
 
+    # Both zips extract to a folder named geodata/ so either can be mounted at /build/geodata.
     zip_path = args.out.rstrip("/\\") + ".zip"
-    if os.path.exists(zip_path):
-        os.remove(zip_path)
-    root_name = os.path.basename(args.out.rstrip("/\\"))
-    with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as z:
-        for name in sorted(os.listdir(args.out)):
-            path = os.path.join(args.out, name)
-            if os.path.isfile(path):
-                z.write(path, arcname=root_name + "/" + name)
-    print("wrote %s and %s" % (args.out, zip_path))
+    zip_geodata(args.out, zip_path, os.path.basename(args.out.rstrip("/\\")))
+    if hant_out:
+        zip_geodata(hant_out, hant_out.rstrip("/\\") + ".zip", "geodata")
     if not args.skip_i18n:
-        build_i18n_pack(args.i18n_out, country_zh)
-
+        build_i18n_pack(args.i18n_out, country_zh, hant_country_zh=country_zh if hant_out else None)
 
 if __name__ == "__main__":
     main()

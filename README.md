@@ -1,6 +1,6 @@
 # immich-geodata-zh
 
-**按实用主义思路制作的 Immich 中文地理数据** —— 只翻译真正有通行中文说法的部分，不硬翻会让当地人和中文用户都看不懂的地名。
+**按实用主义思路制作的 Immich 中文地理数据（简体 / 繁体）** —— 只翻译真正有通行中文说法的部分，不硬翻会让当地人和中文用户都看不懂的地名。
 
 [English summary](#english-summary) · 数据来源：GeoNames（CC BY 4.0）+ Natural Earth（公有领域）
 
@@ -54,9 +54,20 @@
 
 同时提供 **`i18n-iso-countries.zip`**（`i18n-iso-countries/langs/en.json`，250 个国家中文化），用于兼容仍从 `node-i18n-iso-countries` 读取国家名的旧版 Immich。
 
+### 简体中文 / 繁體中文
+
+Immich 的 geodata 每种名称只有一个显示字段，不能根据界面语言自动切换地名，所以本项目同时提供两套独立数据包，按需要下载其中一套：
+
+| 版本 | geodata | i18n 兼容包（旧版 Immich） | 说明 |
+| --- | --- | --- | --- |
+| 简体中文 | `geodata.zip` | `i18n-iso-countries.zip` | 默认版本，数据由 GeoNames 中文名与大陆官方行政区划全称生成 |
+| 繁體中文 | `geodata-zh-Hant.zip` | `i18n-iso-countries-zh-Hant.zip` | 由简体版通过 OpenCC `s2t` 转换字符，翻译范围和命名规则完全相同：`中國` / `香港特別行政區` / `澳門特別行政區` / `臺灣省`，`洛陽市` / `洛龍區` / `瀍河回族區` |
+
+两个 geodata 压缩包解压后都是 `geodata/` 文件夹，**二选一**挂载到 `/build/geodata` 即可；切换语言版本后同样需要重新执行一次 metadata extraction。
+
 ### 安装
 
-1. 从 Releases 下载 `geodata.zip` 与 `i18n-iso-countries.zip` 并解压。
+1. 从 Releases 下载所需语言的 geodata 包（简体 `geodata.zip`，繁體 `geodata-zh-Hant.zip`）与对应的 i18n 兼容包并解压。
 2. 在 Immich 的 `docker-compose.yml` 中挂载（以官方 `immich-server` 镜像为例）：
 
 ```yaml
@@ -79,8 +90,12 @@ python3 scripts/build_immich_geodata.py --src .geodata-src --download
 
 输出在 `dist/`：
 
-- `dist/geodata/` 与 `dist/geodata.zip`（解压后为 `geodata/` 文件夹）
-- `dist/i18n-iso-countries/` 与 `dist/i18n-iso-countries.zip`（旧版 Immich 兼容包）
+- `dist/geodata/` 与 `dist/geodata.zip`（简体中文；解压后为 `geodata/` 文件夹）
+- `dist/geodata-zh-Hant/` 与 `dist/geodata-zh-Hant.zip`（繁體中文；解压后同样是 `geodata/` 文件夹）
+- `dist/i18n-iso-countries/` 与 `dist/i18n-iso-countries.zip`（旧版 Immich 简体兼容包）
+- `dist/i18n-iso-countries-zh-Hant/` 与 `dist/i18n-iso-countries-zh-Hant.zip`（旧版 Immich 繁體兼容包）
+
+如果只需要简体版，可加 `--skip-hant`。
 
 首次运行需要下载 GeoNames dump（约 250 MB），之后会复用 `.geodata-src/` 缓存。也可以用 `--src <已有数据目录>` 离线构建。
 
@@ -96,13 +111,15 @@ GitHub Actions 会在每周一自动检查更新并重新生成 `auto-release`�
   - 省份使用官方全称表（`浙江省`、`河南省`、`新疆维吾尔自治区` 等）。
 - **其他国家与 admin1**：从 GeoNames `alternateNamesV2` 按 geonameid 匹配中文名（优先 `preferred`、非 `short`、非口语 / 历史名）；匹配不到的保持英文，不猜测翻译。
 - **城市 / 街区（非中文地区）**：一律保留 `cities500` 原始英文名；这是本项目的核心原则。
+- **繁体版**：在简体版生成后，用 OpenCC `s2t` 将所有中文名称转换为繁体（与 QuickLook 插件一致），不改变翻译范围；大陆官方命名同样按繁体字符输出：`中國` / `香港特別行政區` / `澳門特別行政區` / `臺灣省`、`洛陽市` / `洛龍區` / `瀍河回族區`。
 - 数据结构、中文名来源与 QuickLook Photo EXIF Preview 插件完全一致；插件也使用同一套翻译规则。
 
 ## 数据来源与许可
 
 - **GeoNames**（<https://www.geonames.org/>）：`cities500.zip`、`admin1CodesASCII.txt`、`admin2Codes.txt`、`countryInfo.txt`、`alternateNamesV2.zip`、`CN.zip`，许可 **CC BY 4.0** —— 本项目保留 GeoNames 署名。
 - **Natural Earth**（<https://www.naturalearthdata.com/>）：`ne_10m_admin_0_countries.geojson`，**公有领域**。
-- 本项目代码以 **MIT** 许可发布（见 `LICENSE`）。
+- 本项目代码以 **GNU General Public License v3.0（GPL-3.0）** 发布（见 `LICENSE`）。
+- 生成的数据文件（`geodata*.zip`、`i18n-iso-countries*.zip`）源自 GeoNames（CC BY 4.0，保留署名）与 Natural Earth（公有领域），遵循各自的上游许可。
 - 本项目不包含也不调用高德 / Nominatim / 任何在线地理编码 API 的数据。
 
 ## 已知限制
@@ -114,4 +131,4 @@ GitHub Actions 会在每周一自动检查更新并重新生成 `auto-release`�
 
 ## English summary
 
-**immich-geodata-zh** provides Chinese geodata for Immich with a pragmatic translation policy. Mainland China uses **official full Chinese administrative names** (e.g. `洛阳市 / 洛龙区 / 瀍河回族区`) from the GeoNames China dump; Hong Kong / Macao / Taiwan are grouped under 中国 with the mainland official naming. For **all other countries only the country and admin1 (state / province) names are Chinese** — city and suburb names deliberately stay English, because literal translations often differ from what locals, tourists and the Chinese-language internet actually call them (e.g. **Auckland City** is called "City", not 奥克兰大都会; **Mission Bay** is called Mission Bay, not 教会湾). The original `cities500` point set is kept unchanged, so nearest-point boundaries do not move. Data sources are only the original GeoNames dumps (CC BY 4.0) and Natural Earth (public domain); no AMap / Nominatim or third-party curated geodata is used. The layout matches Immich v4.0.1 (`/build/geodata`); an `i18n-iso-countries` compatibility pack is included for older versions.
+**immich-geodata-zh** provides Chinese geodata for Immich (Simplified and Traditional) with a pragmatic translation policy. Mainland China uses **official full Chinese administrative names** (e.g. `洛阳市 / 洛龙区 / 瀍河回族区`) from the GeoNames China dump; Hong Kong / Macao / Taiwan are grouped under 中国 with the mainland official naming. For **all other countries only the country and admin1 (state / province) names are Chinese** — city and suburb names deliberately stay English, because literal translations often differ from what locals, tourists and the Chinese-language internet actually call them (e.g. **Auckland City** is called "City", not 奥克兰大都会; **Mission Bay** is called Mission Bay, not 教会湾). The original `cities500` point set is kept unchanged, so nearest-point boundaries do not move. Two packages are published: Simplified (`geodata.zip`) and Traditional (`geodata-zh-Hant.zip`, converted with OpenCC `s2t`, with `i18n-iso-countries-zh-Hant.zip` for older Immich versions); extract whichever one you need to `geodata/` and mount it at `/build/geodata`. Data sources are only the original GeoNames dumps (CC BY 4.0) and Natural Earth (public domain); no AMap / Nominatim or third-party curated geodata is used. The code is licensed under **GPL-3.0**. The layout matches Immich v4.0.1 (`/build/geodata`); `i18n-iso-countries` compatibility packs are included for older versions.

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
 """Builds the offline reverse-geocoding dataset embedded in PhotoExifPreview.Core.
 
 Data sources (English names, plus Simplified / Traditional Chinese names for countries, admin1

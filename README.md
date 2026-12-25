@@ -1,5 +1,10 @@
 # immich-geodata-zh
 
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Chenghao999/immich-geodata-zh?label=release)](https://github.com/Chenghao999/immich-geodata-zh/releases/latest)
+[![Update geodata](https://github.com/Chenghao999/immich-geodata-zh/actions/workflows/update.yml/badge.svg)](https://github.com/Chenghao999/immich-geodata-zh/actions/workflows/update.yml)
+[![Immich](https://img.shields.io/badge/Immich-v4.0.1%2B-blue)](https://github.com/immich-app/immich)
+
 **按实用主义思路制作的 Immich 中文地理数据（简体 / 繁体）** —— 只翻译真正有通行中文说法的部分，不硬翻会让当地人和中文用户都看不懂的地名。
 
 [English summary](#english-summary) · 数据来源：GeoNames（CC BY 4.0）+ Natural Earth（公有领域）

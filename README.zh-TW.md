@@ -11,13 +11,13 @@
 
 ---
 
-## 爲什麼我要這樣做
+## 為什麼我要這樣做
 
 我有海外生活經歷，深知很多地名的“字面翻譯”和實際叫法差距很大：
 
 - 在新西蘭，**Mission Bay** 當地居民、遊客和中文互聯網都直接叫 **Mission Bay**，沒有人叫它「教會灣」；
 - **Auckland City** 大家直接叫 **City**，而不是翻譯出來的「奧克蘭大都會」；
-- 類似地，很多英語地區的街區、小鎮、海灣、公園名，中文裏並沒有通行的譯名；硬翻雖然字面“正確”，但當地人看不懂、遊客不看英文也對不上、中文互聯網上也搜不到。
+- 類似地，很多英語地區的街區、小鎮、海灣、公園名，中文裡並沒有通行的譯名；硬翻雖然字面“正確”，但當地人看不懂、遊客不看英文也對不上、中文互聯網上也搜不到。
 
 因此本項目遵循一條很簡單的原則：
 
@@ -40,7 +40,7 @@
 | 方面 | immich-geodata-cn | **immich-geodata-zh（本項目）** |
 | --- | --- | --- |
 | 數據來源 | 高德 / Nominatim 在線 API + GeoNames | **只用原始 GeoNames / Natural Earth dump**，不調用在線 API、不復制第三方整理好的數據 |
-| 中國大陸 | 高德 / Nominatim 標準化爲 1–4 級行政區，可按粒度生成；會過濾行、增加額外數據點 | 官方行政區劃全稱（GeoNames `CN.txt` 的 ADM2 / ADM3 / ADM4），**不增刪 `cities500` 數據點** |
+| 中國大陸 | 高德 / Nominatim 標準化為 1–4 級行政區，可按粒度生成；會過濾行、增加額外數據點 | 官方行政區劃全稱（GeoNames `CN.txt` 的 ADM2 / ADM3 / ADM4），**不增刪 `cities500` 數據點** |
 | 港澳臺 | 支持漢化 | 統一歸入中國，按大陸官方命名 |
 | 其他國家 | 城市名也普遍翻譯成中文 | **只漢化國家與 admin1 省/州**；城市與區/街道**保留英文原名** |
 | 點集與邊界 | 會過濾 admin1 缺失的行、追加全量數據，最近點邊界會隨之變化 | **保持 Immich 原始 `cities500` 點集不變**，不會改變最近點歸屬邊界 |
@@ -50,10 +50,10 @@
 
 本項目的數據文件格式與 **Immich v4.0.1（當前 Latest）** 的 `/build/geodata` 讀取方式一致（參考 `immich-app/immich` 的 `server/src/repositories/map.repository.ts`）：
 
-- `cities500.txt` — 原始點集不變；中國大陸 / 港澳臺替換爲中文名
+- `cities500.txt` — 原始點集不變；中國大陸 / 港澳臺替換為中文名
 - `admin1CodesASCII.txt` — 所有國家可用的 admin1 省/州名漢化（2,346 行）
 - `admin2Codes.txt` — admin2 名稱漢化（6,772 行）
-- `countryInfo.txt` — 所有國家名漢化（251 個國家；CN / HK / MO / TW 均爲 `中國`）
+- `countryInfo.txt` — 所有國家名漢化（251 個國家；CN / HK / MO / TW 均為 `中國`）
 - `ne_10m_admin_0_countries.geojson` — Natural Earth 國界多邊形（原樣複製）
 - `geodata-date.txt` — 數據時間戳
 
@@ -73,7 +73,7 @@ Immich 的 geodata 每種名稱只有一個顯示字段，不能根據界面語�
 ### 安裝
 
 1. 從 Releases 下載所需語言的 geodata 包（簡體 `geodata.zip`，繁體 `geodata-zh-Hant.zip`）與對應的 i18n 兼容包並解壓。
-2. 在 Immich 的 `docker-compose.yml` 中掛載（以官方 `immich-server` 鏡像爲例）：
+2. 在 Immich 的 `docker-compose.yml` 中掛載（以官方 `immich-server` 鏡像為例）：
 
 ```yaml
 volumes:
@@ -81,8 +81,8 @@ volumes:
   - ./i18n-iso-countries/langs:/usr/src/app/server/node_modules/i18n-iso-countries/langs
 ```
 
-3. 重啓 Immich，讓服務重新導入 geodata（日誌中會出現 `10000 geodata records imported`）。
-4. **已有照片需要重新執行一次 metadata extraction**（Immich 管理後臺的 Jobs → Extract metadata），因爲舊地名已經寫入 `asset_exif` 表，不會自動刷新。
+3. 重啟 Immich，讓服務重新導入 geodata（日誌中會出現 `10000 geodata records imported`）。
+4. **已有照片需要重新執行一次 metadata extraction**（Immich 管理後臺的 Jobs → Extract metadata），因為舊地名已經寫入 `asset_exif` 表，不會自動刷新。
 
 > 數據只改了名稱，沒有增刪點，因此不會改變照片歸屬的最近點/邊界。若不想重新導入，也可以只替換文件後重新跑 metadata extraction。
 
@@ -95,7 +95,7 @@ python3 scripts/build_immich_geodata.py --src .geodata-src --download
 
 輸出在 `dist/`：
 
-- `dist/geodata/` 與 `dist/geodata.zip`（簡體中文；解壓後爲 `geodata/` 文件夾）
+- `dist/geodata/` 與 `dist/geodata.zip`（簡體中文；解壓後為 `geodata/` 文件夾）
 - `dist/geodata-zh-Hant/` 與 `dist/geodata-zh-Hant.zip`（繁體中文；解壓後同樣是 `geodata/` 文件夾）
 - `dist/i18n-iso-countries/` 與 `dist/i18n-iso-countries.zip`（舊版 Immich 簡體兼容包）
 - `dist/i18n-iso-countries-zh-Hant/` 與 `dist/i18n-iso-countries-zh-Hant.zip`（舊版 Immich 繁體兼容包）
@@ -116,7 +116,7 @@ GitHub Actions 會在每週一自動檢查更新並重新生成 `auto-release`�
   - 省份使用官方全稱表（`浙江省`、`河南省`、`新疆維吾爾自治區` 等）。
 - **其他國家與 admin1**：從 GeoNames `alternateNamesV2` 按 geonameid 匹配中文名（優先 `preferred`、非 `short`、非口語 / 歷史名）；匹配不到的保持英文，不猜測翻譯。
 - **城市 / 街區（非中文地區）**：一律保留 `cities500` 原始英文名；這是本項目的核心原則。
-- **繁體版**：在簡體版生成後，用 OpenCC `s2t` 將所有中文名稱轉換爲繁體（與 QuickLook 插件一致），不改變翻譯範圍；大陸官方命名同樣按繁體字符輸出：`中國` / `香港特別行政區` / `澳門特別行政區` / `臺灣省`、`洛陽市` / `洛龍區` / `瀍河回族區`。
+- **繁體版**：在簡體版生成後，用 OpenCC `s2t` 將所有中文名稱轉換為繁體（與 QuickLook 插件一致），不改變翻譯範圍；大陸官方命名同樣按繁體字符輸出：`中國` / `香港特別行政區` / `澳門特別行政區` / `臺灣省`、`洛陽市` / `洛龍區` / `瀍河回族區`。
 - 數據結構、中文名來源與 QuickLook Photo EXIF Preview 插件完全一致；插件也使用同一套翻譯規則。
 
 ## 數據來源與許可
@@ -131,7 +131,7 @@ GitHub Actions 會在每週一自動檢查更新並重新生成 `auto-release`�
 
 - `cities500` 只收錄人口大於 500 的居民點；偏遠地區仍按 Immich 25 km 規則回退到國家邊界。
 - 部分小地區在 GeoNames 中沒有中文名，會回退英文。
-- 不修改 Immich 的最近點算法：飛地 / 小國（如梵蒂岡）以及邊境地區仍可能出現歸屬誤差，這是 Immich 本身的行爲。
+- 不修改 Immich 的最近點算法：飛地 / 小國（如梵蒂岡）以及邊境地區仍可能出現歸屬誤差，這是 Immich 本身的行為。
 - 中國大陸部分地點在 GeoNames 中只有拼音或別名不完整時，會按既有數據回退英文。
 
 ## English summary
